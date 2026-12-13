@@ -341,6 +341,8 @@ pub struct ClientTelemetry {
     pub widget_height: u32,
     #[serde(default)]
     pub local_devices: Vec<PeerProbeResult>,
+    #[serde(default = "default_true")]
+    pub is_online: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -506,6 +508,8 @@ pub struct AppSettings {
     pub app_url: String,
     #[serde(default)]
     pub saved_widget_presets: Vec<SavedWidgetPreset>,
+    #[serde(default)]
+    pub local_node_id: String,
 }
 
 fn default_infisical_url() -> String {
@@ -617,6 +621,7 @@ impl Default for AppSettings {
                 .or_else(|_| std::env::var("APP_URL"))
                 .unwrap_or_default(),
             saved_widget_presets: Vec::new(),
+            local_node_id: String::new(),
         }
     }
 }
@@ -636,7 +641,17 @@ pub struct MeshStatus {
     pub local_ips: Vec<String>,
     pub connected_upstream: Option<String>,
     pub connected_clients: Vec<ClientTelemetry>,
+    #[serde(default)]
+    pub known_clients: Vec<ClientTelemetry>,
     pub relay_enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TombstoneRecord {
+    pub entity_type: String,
+    pub entity_id: String,
+    pub deleted_at: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -10,6 +10,7 @@ use tokio::net::TcpListener;
 use tokio::sync::{broadcast, Notify, RwLock};
 use tokio_tungstenite::{accept_async, connect_async, tungstenite::Message};
 
+use crate::db::Database;
 use crate::models::{
     AppSettings, ClientTelemetry, MeshStatus, MonitorSnapshot, PeerProbeBatch, PeerProbeResult,
 };
@@ -47,7 +48,9 @@ struct DiscoveryBeacon {
 pub struct MeshHub {
     pub is_client_mode: bool,
     pub node_id: String,
+    pub legacy_node_id: String,
     pub hostname: String,
+    db: Arc<Database>,
     downstream_tx: broadcast::Sender<String>,
     upstream_tx: broadcast::Sender<String>,
     clients: RwLock<HashMap<String, (ClientTelemetry, Instant)>>,
@@ -66,7 +69,27 @@ pub struct MeshHub {
 }
 
 impl MeshHub {
-    pub fn new(is_client_mode: bool, hostname: String) -> Arc<Self> {
+    pub fn generate_node_id(hostname: &str) -> String {
+        let clean: String = hostname
+            .to_lowercase()
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .collect();
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let pid = std::process::id() as u128;
+        let suffix = ((nanos ^ (pid << 16)) & 0x00ff_ffff) as u32;
+        format!("node-{clean}-{suffix:06x}")
+    }
+
+    pub fn new(
+        is_client_mode: bool,
+        hostname: String,
+        persisted_node_id: Option<String>,
+        db: Arc<Database>,
+    ) -> Arc<Self> {
         let (downstream_tx, _) = broadcast::channel(64);
         let (upstream_tx, _) = broadcast::channel(64);
         let clean: String = hostname
@@ -74,11 +97,17 @@ impl MeshHub {
             .chars()
             .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
             .collect();
-        let node_id = format!("node-{clean}");
+        let legacy_node_id = format!("node-{clean}");
+        let node_id = persisted_node_id
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| Self::generate_node_id(&hostname));
         Arc::new(Self {
             is_client_mode,
             node_id,
+            legacy_node_id,
             hostname,
+            db,
             downstream_tx,
             upstream_tx,
             clients: RwLock::new(HashMap::new()),
@@ -113,10 +142,45 @@ impl MeshHub {
     pub async fn get_active_clients(&self) -> Vec<ClientTelemetry> {
         let now = Instant::now();
         let mut clients = self.clients.write().await;
-        clients.retain(|_, (_, ts)| now.duration_since(*ts) < Duration::from_secs(25));
-        let mut list: Vec<ClientTelemetry> = clients.values().map(|(c, _)| c.clone()).collect();
+        clients.retain(|_, (_, ts)| now.duration_since(*ts) < Duration::from_secs(35));
+        let mut list: Vec<ClientTelemetry> = clients
+            .values()
+            .map(|(c, _)| {
+                let mut item = c.clone();
+                item.is_online = true;
+                item
+            })
+            .collect();
         list.sort_by(|a, b| a.hostname.cmp(&b.hostname));
         list
+    }
+
+    pub async fn get_all_known_clients(&self) -> Vec<ClientTelemetry> {
+        let active = self.get_active_clients().await;
+        let mut by_id: HashMap<String, ClientTelemetry> = HashMap::new();
+        for c in self.db.list_known_clients().unwrap_or_default() {
+            let mut offline_c = c;
+            offline_c.is_online = false;
+            by_id.insert(offline_c.node_id.clone(), offline_c);
+        }
+        for c in active {
+            by_id.insert(c.node_id.clone(), c);
+        }
+        let mut list: Vec<ClientTelemetry> = by_id.into_values().collect();
+        list.sort_by(|a, b| {
+            b.is_online
+                .cmp(&a.is_online)
+                .then_with(|| a.hostname.to_lowercase().cmp(&b.hostname.to_lowercase()))
+        });
+        list
+    }
+
+    pub async fn forget_client(&self, node_id: &str) -> Result<(), String> {
+        {
+            let mut clients = self.clients.write().await;
+            clients.remove(node_id);
+        }
+        self.db.delete_known_client(node_id)
     }
 
     /// Returns a fresh (< 12s) probe result reported by a Client PC in another subnet
@@ -135,6 +199,8 @@ impl MeshHub {
     }
 
     pub async fn status(&self, settings: &AppSettings) -> MeshStatus {
+        let active = self.get_active_clients().await;
+        let known = self.get_all_known_clients().await;
         MeshStatus {
             mode: if self.is_client_mode {
                 "client".to_string()
@@ -144,7 +210,8 @@ impl MeshHub {
             listening_port: settings.mesh_port,
             local_ips: collect_local_ips(),
             connected_upstream: self.connected_upstream.read().await.clone(),
-            connected_clients: self.get_active_clients().await,
+            connected_clients: active,
+            known_clients: known,
             relay_enabled: !self.is_client_mode || settings.client_relay_enabled,
         }
     }
@@ -299,6 +366,7 @@ impl MeshHub {
                                             }
                                             match env.payload {
                                                 MeshPayload::Telemetry(mut tel) => {
+                                                    tel.is_online = true;
                                                     if hub_conn.is_client_mode {
                                                         tel.hops = tel.hops.saturating_add(1);
                                                         if !tel.route.contains(&hub_conn.hostname) {
@@ -309,6 +377,8 @@ impl MeshHub {
                                                         if let Ok(fwd) = serde_json::to_string(&env) {
                                                             let _ = hub_conn.upstream_tx.send(fwd);
                                                         }
+                                                    } else {
+                                                        let _ = hub_conn.db.upsert_known_client(&tel);
                                                     }
                                                     let mut map = hub_conn.clients.write().await;
                                                     map.insert(tel.node_id.clone(), (tel, Instant::now()));
@@ -668,7 +738,12 @@ impl MeshHub {
                                             let _ = app_handle.emit("monitor:snapshot", &snap);
 
                                             // Execute remote widget commands sent by PC Monitor for THIS client
-                                            if let Some(prof) = snap.client_profiles.get(&hub.node_id) {
+                                            // (falls back to legacy hostname-only node_id for seamless upgrades)
+                                            if let Some(prof) = snap
+                                                .client_profiles
+                                                .get(&hub.node_id)
+                                                .or_else(|| snap.client_profiles.get(&hub.legacy_node_id))
+                                            {
                                                 let mut last_seq = hub.last_command_seq.write().await;
                                                 if prof.command_seq > *last_seq {
                                                     *last_seq = prof.command_seq;

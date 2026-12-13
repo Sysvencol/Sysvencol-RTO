@@ -149,7 +149,17 @@ impl MonitorEngine {
             let _ = db.increment_monitor_starts(&settings.station_name);
         }
 
-        let mesh = MeshHub::new(is_client_mode, settings.station_name.clone());
+        if settings.local_node_id.trim().is_empty() {
+            settings.local_node_id = MeshHub::generate_node_id(&settings.station_name);
+            let _ = db.save_settings(&settings);
+        }
+
+        let mesh = MeshHub::new(
+            is_client_mode,
+            settings.station_name.clone(),
+            Some(settings.local_node_id.clone()),
+            Arc::clone(&db),
+        );
         let http_client = reqwest::Client::builder()
             .user_agent("Sysvencol-MonitorRTO/2.0")
             .danger_accept_invalid_certs(true)
@@ -262,7 +272,18 @@ impl MonitorEngine {
                     continue;
                 }
                 let snap = engine_sync.snapshot().await;
-                let _ = turso::sync_snapshot_to_turso(&settings, &engine_sync.db, &snap).await;
+                let known = engine_sync.mesh.get_all_known_clients().await;
+                let _ = turso::sync_snapshot_to_turso(&settings, &engine_sync.db, &snap, &known).await;
+            }
+        });
+
+        // 6s Background Turso Remote Command Polling loop (Web -> Monitor control)
+        let engine_cmd = Arc::clone(self);
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_secs(6));
+            loop {
+                interval.tick().await;
+                let _ = turso::poll_and_execute_remote_commands(&engine_cmd).await;
             }
         });
 

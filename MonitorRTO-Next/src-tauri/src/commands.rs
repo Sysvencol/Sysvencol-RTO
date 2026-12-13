@@ -566,13 +566,25 @@ pub async fn delete_client_profile(
 }
 
 #[tauri::command]
+pub async fn forget_known_client(
+    state: State<'_, AppState>,
+    node_id: String,
+) -> Result<MeshStatus, String> {
+    state.engine.mesh.forget_client(&node_id).await?;
+    state.engine.emit_snapshot_now().await;
+    let settings = state.engine.settings.read().await.clone();
+    Ok(state.engine.mesh.status(&settings).await)
+}
+
+#[tauri::command]
 pub async fn sync_turso_now(state: State<'_, AppState>) -> Result<String, String> {
     if state.client_mode {
         return Err("Solo la PC Monitor sincroniza con Turso.".to_string());
     }
     let settings = state.engine.settings.read().await.clone();
     let snap = state.engine.snapshot().await;
-    turso::sync_snapshot_to_turso(&settings, &state.engine.db, &snap).await
+    let known = state.engine.mesh.get_all_known_clients().await;
+    turso::sync_snapshot_to_turso(&settings, &state.engine.db, &snap, &known).await
 }
 
 #[tauri::command]

@@ -11,10 +11,12 @@ import {
   RefreshCw,
   Server,
   Share2,
+  Trash2,
   Unlock,
 } from "lucide-react";
 import {
   deleteClientProfile,
+  forgetKnownClient,
   getMeshStatus,
   saveClientProfile,
   syncTursoNow,
@@ -184,111 +186,178 @@ export function MeshTursoView({
           </button>
         </form>
 
-        {/* Connected Client Nodes Table */}
+        {/* Connected & Known Client Nodes */}
         <div>
-          <h3 className="mb-2 text-[10px] font-black uppercase tracking-wider text-slate-500">
-            PCs Cliente Conectadas en Tiempo Real ({mesh?.connectedClients.length ?? 0})
-          </h3>
+          {(() => {
+            const allClients =
+              mesh?.knownClients && mesh.knownClients.length > 0
+                ? mesh.knownClients
+                : mesh?.connectedClients ?? [];
+            const onlineClients = allClients.filter((c) => c.isOnline !== false);
+            const offlineClients = allClients.filter((c) => c.isOnline === false);
 
-          {(mesh?.connectedClients.length ?? 0) === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-200 py-6 text-center text-xs text-slate-400">
-              Ningún cliente conectado todavía. Ejecuta{" "}
-              <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-600">
-                MonitorRTO.exe --client
-              </code>{" "}
-              en las otras PCs y apunta a cualquiera de las IPs arriba.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-              {mesh?.connectedClients.map((c) => {
-                const profile = snapshot.clientProfiles?.[c.nodeId] ?? null;
-                const displayName = profile?.displayName?.trim() || c.hostname;
+            const formatSeen = (iso: string) => {
+              if (!iso) return "—";
+              const d = new Date(iso);
+              if (Number.isNaN(d.getTime())) return iso;
+              const diffSec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+              if (diffSec < 60) return `hace ${diffSec}s`;
+              if (diffSec < 3600) return `hace ${Math.floor(diffSec / 60)}m`;
+              if (diffSec < 86400) return `hace ${Math.floor(diffSec / 3600)}h`;
+              return d.toLocaleString("es-VE");
+            };
 
-                const sendRemoteCommand = async (patch: {
-                  remoteOpen?: boolean | null;
-                  remoteLocked?: boolean | null;
-                }) => {
-                  const nextProfile = {
-                    nodeId: c.nodeId,
-                    displayName,
-                    deviceIds: profile?.deviceIds ?? [],
-                    customTemplate: profile?.customTemplate ?? null,
-                    presetWidth: profile?.presetWidth ?? null,
-                    presetHeight: profile?.presetHeight ?? null,
-                    remoteOpen: patch.remoteOpen !== undefined ? patch.remoteOpen : (profile?.remoteOpen ?? null),
-                    remoteLocked: patch.remoteLocked !== undefined ? patch.remoteLocked : (profile?.remoteLocked ?? null),
-                    commandSeq: (profile?.commandSeq ?? 0) + 1,
-                  };
-                  const snap = await saveClientProfile(nextProfile);
-                  onSnapshotUpdate(snap);
-                  onToast(`Comando enviado a ${displayName}`);
-                };
+            return (
+              <>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                    PCs Cliente LAN —{" "}
+                    <span className="text-emerald-600">{onlineClients.length} en línea</span>
+                    {offlineClients.length > 0 && (
+                      <span className="text-slate-400"> · {offlineClients.length} desconectado(s)</span>
+                    )}
+                  </h3>
+                </div>
 
-                return (
-                <div
-                  key={c.nodeId}
-                  className="flex flex-col gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <Server className="h-4 w-4 shrink-0 text-emerald-600" />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate text-xs font-black text-slate-900">
-                            {displayName}
-                          </span>
-                          {c.isRelay && (
-                            <span className="rounded-full border border-purple-200 bg-purple-50 px-1.5 py-0.5 text-[9px] font-black uppercase text-purple-700">
-                              Puente
-                            </span>
-                          )}
-                        </div>
-                        {displayName !== c.hostname && (
-                          <div className="font-mono text-[9px] text-slate-400">{c.hostname}</div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => void sendRemoteCommand({ remoteOpen: !c.widgetOpen })}
-                        title={c.widgetOpen ? "Ocultar Widget en esta PC" : "Mostrar Widget en esta PC"}
-                        className={`flex h-7 w-7 items-center justify-center rounded-lg border transition-all active:scale-95 cursor-pointer ${
-                          c.widgetOpen
-                            ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                            : "border-slate-200 bg-white text-slate-400 hover:text-slate-700"
-                        }`}
-                      >
-                        {c.widgetOpen ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void sendRemoteCommand({ remoteLocked: !c.widgetLocked })}
-                        title={c.widgetLocked ? "Desbloquear Widget remotamente" : "Fijar Widget remotamente"}
-                        className={`flex h-7 w-7 items-center justify-center rounded-lg border transition-all active:scale-95 cursor-pointer ${
-                          c.widgetLocked
-                            ? "border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100"
-                            : "border-slate-200 bg-white text-slate-500 hover:text-slate-800"
-                        }`}
-                      >
-                        {c.widgetLocked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingClient(c)}
-                        title="Configurar nombre, equipos, plantilla y tamaño"
-                        className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[10px] font-bold transition-all active:scale-95 cursor-pointer ${
-                          profile
-                            ? "border-purple-300 bg-purple-50 text-purple-700 hover:bg-purple-100"
-                            : "border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:text-blue-600"
-                        }`}
-                      >
-                        <Palette className="h-3 w-3" />
-                        Config
-                      </button>
-                    </div>
+                {allClients.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-slate-200 py-6 text-center text-xs text-slate-400">
+                    Ningún cliente conectado todavía. Ejecuta{" "}
+                    <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-600">
+                      MonitorRTO-Cliente.exe
+                    </code>{" "}
+                    en las otras PCs y apunta a cualquiera de las IPs arriba.
                   </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                    {allClients.map((c) => {
+                      const isOnline = c.isOnline !== false;
+                      const profile = snapshot.clientProfiles?.[c.nodeId] ?? null;
+                      const displayName = profile?.displayName?.trim() || c.hostname;
+
+                      const sendRemoteCommand = async (patch: {
+                        remoteOpen?: boolean | null;
+                        remoteLocked?: boolean | null;
+                      }) => {
+                        const nextProfile = {
+                          nodeId: c.nodeId,
+                          displayName,
+                          deviceIds: profile?.deviceIds ?? [],
+                          customTemplate: profile?.customTemplate ?? null,
+                          presetWidth: profile?.presetWidth ?? null,
+                          presetHeight: profile?.presetHeight ?? null,
+                          remoteOpen: patch.remoteOpen !== undefined ? patch.remoteOpen : (profile?.remoteOpen ?? null),
+                          remoteLocked: patch.remoteLocked !== undefined ? patch.remoteLocked : (profile?.remoteLocked ?? null),
+                          commandSeq: (profile?.commandSeq ?? 0) + 1,
+                        };
+                        const snap = await saveClientProfile(nextProfile);
+                        onSnapshotUpdate(snap);
+                        onToast(`Comando enviado a ${displayName}`);
+                      };
+
+                      const handleForget = async () => {
+                        if (!window.confirm(`¿Quitar ${displayName} de la lista del Monitor y la nube?`)) return;
+                        const nextMesh = await forgetKnownClient(c.nodeId);
+                        setMesh(nextMesh);
+                        onToast(`${displayName} eliminado de la lista`);
+                      };
+
+                      return (
+                      <div
+                        key={c.nodeId}
+                        className={`flex flex-col gap-2.5 rounded-xl border p-3.5 ${
+                          isOnline
+                            ? "border-slate-200/80 bg-slate-50/70"
+                            : "border-slate-200/70 bg-slate-100/60 opacity-80"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Server
+                              className={`h-4 w-4 shrink-0 ${
+                                isOnline ? "text-emerald-600" : "text-slate-400"
+                              }`}
+                            />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="truncate text-xs font-black text-slate-900">
+                                  {displayName}
+                                </span>
+                                <span
+                                  className={`rounded-full border px-1.5 py-0.5 text-[9px] font-black uppercase ${
+                                    isOnline
+                                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                      : "border-slate-300 bg-white text-slate-500"
+                                  }`}
+                                >
+                                  {isOnline ? "Online" : `Offline · ${formatSeen(c.lastSeenAt)}`}
+                                </span>
+                                {c.isRelay && (
+                                  <span className="rounded-full border border-purple-200 bg-purple-50 px-1.5 py-0.5 text-[9px] font-black uppercase text-purple-700">
+                                    Puente
+                                  </span>
+                                )}
+                              </div>
+                              <div className="font-mono text-[9px] text-slate-400">
+                                {displayName !== c.hostname ? `${c.hostname} · ` : ""}
+                                {c.nodeId}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            {isOnline ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => void sendRemoteCommand({ remoteOpen: !c.widgetOpen })}
+                                  title={c.widgetOpen ? "Ocultar Widget en esta PC" : "Mostrar Widget en esta PC"}
+                                  className={`flex h-7 w-7 items-center justify-center rounded-lg border transition-all active:scale-95 cursor-pointer ${
+                                    c.widgetOpen
+                                      ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                      : "border-slate-200 bg-white text-slate-400 hover:text-slate-700"
+                                  }`}
+                                >
+                                  {c.widgetOpen ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void sendRemoteCommand({ remoteLocked: !c.widgetLocked })}
+                                  title={c.widgetLocked ? "Desbloquear Widget remotamente" : "Fijar Widget remotamente"}
+                                  className={`flex h-7 w-7 items-center justify-center rounded-lg border transition-all active:scale-95 cursor-pointer ${
+                                    c.widgetLocked
+                                      ? "border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100"
+                                      : "border-slate-200 bg-white text-slate-500 hover:text-slate-800"
+                                  }`}
+                                >
+                                  {c.widgetLocked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingClient(c)}
+                                  title="Configurar nombre, equipos, plantilla y tamaño"
+                                  className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[10px] font-bold transition-all active:scale-95 cursor-pointer ${
+                                    profile
+                                      ? "border-purple-300 bg-purple-50 text-purple-700 hover:bg-purple-100"
+                                      : "border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:text-blue-600"
+                                  }`}
+                                >
+                                  <Palette className="h-3 w-3" />
+                                  Config
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => void handleForget()}
+                                title="Quitar cliente desconectado del Monitor y Turso"
+                                className="inline-flex h-7 items-center gap-1 rounded-lg border border-rose-200 bg-white px-2 text-[10px] font-bold text-rose-600 hover:bg-rose-50 cursor-pointer"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                Quitar
+                              </button>
+                            )}
+                          </div>
+                        </div>
 
                   {/* Live Widget State Pills */}
                   <div className="flex flex-wrap items-center gap-1.5 text-[9px] font-black uppercase">
@@ -377,11 +446,14 @@ export function MeshTursoView({
                       {c.route.join(" → ")}
                     </span>
                   </div>
-                </div>
-                );
-              })}
-            </div>
-          )}
+                    </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </div>
       </div>
 

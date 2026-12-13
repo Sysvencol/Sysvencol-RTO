@@ -244,6 +244,10 @@ export async function deleteClientProfile(
   return invoke<MonitorSnapshot>("delete_client_profile", { nodeId });
 }
 
+export async function forgetKnownClient(nodeId: string): Promise<MeshStatus> {
+  return invoke<MeshStatus>("forget_known_client", { nodeId });
+}
+
 export async function syncTursoNow(): Promise<string> {
   return invoke<string>("sync_turso_now");
 }

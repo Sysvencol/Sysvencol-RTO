@@ -23,11 +23,12 @@ Cada versión indica el nivel de prioridad de actualización por ejecutable:
 
 | Componente | Versión actual | Fecha | Estado en equipos |
 | :--- | :---: | :---: | :--- |
-| **`MonitorRTO.exe`** | `2.0.0` | 2026-12-13 | Instalado en PC Monitor (línea base) |
-| **`MonitorRTO-Cliente.exe`** | `2.0.0` | 2026-12-13 | Instalado en PCs Cliente / Puente (línea base) |
-| **`MonitorRTO-Web`** | `2.0.0` | 2026-12-13 | Desplegado en Vercel (`rto.sysvencol.com`) |
+| **`MonitorRTO.exe`** | `2.1.0` | 2026-12-13 | Pendiente recompilar y actualizar en PC Monitor |
+| **`MonitorRTO-Cliente.exe`** | `2.1.0` | 2026-12-13 | Pendiente recompilar y actualizar en PCs Cliente |
+| **`Configurar-MonitorRTO.bat`** | `2.0.0` | 2026-12-13 | **No requiere volver a ejecutar** si ya se corrió en `2.0.0` |
+| **`MonitorRTO-Web`** | `2.1.0` | 2026-12-13 | Listo para desplegar en Vercel (`rto.sysvencol.com`) |
 
-> **Nota de versionado:** Los manifiestos técnicos (`package.json`, `Cargo.toml` y `tauri.conf.json`) declaran la versión `2.0.0`. Se toma esta como línea base inicial para futuros incrementos (`2.0.1`, `2.1.0`, etc.).
+> **Nota de versionado:** Las versiones siguen los manifiestos técnicos (`package.json`, `Cargo.toml` y `tauri.conf.json`), partiendo de `2.0.0` como línea base inicial en campo.
 
 ---
 
@@ -36,10 +37,11 @@ Cada versión indica el nivel de prioridad de actualización por ejecutable:
 ### Impacto previsto para reinstalación
 - **`MonitorRTO.exe`:** _Pendiente_
 - **`MonitorRTO-Cliente.exe`:** _Pendiente_
+- **`Configurar-MonitorRTO.bat` (Configurador):** _No / Sí (motivo)_
 - **`MonitorRTO-Web`:** _Pendiente_
 
 ### Agregado
-- Documento `CHANGELOG.md` para control de versiones y criterio de reinstalación en campo.
+- _Sin cambios aún._
 
 ### Cambiado
 - _Sin cambios aún._
@@ -49,11 +51,44 @@ Cada versión indica el nivel de prioridad de actualización por ejecutable:
 
 ---
 
+## [2.1.0] — 2026-12-13
+
+### Resumen de reinstalación
+- **`MonitorRTO.exe`:** 🟡 **Recomendada** — Corrige borrado en la nube (tombstones), muestra clientes conocidos/offline sin desapariciones, sube estado del Monitor + diagrama y habilita control remoto desde la web.
+- **`MonitorRTO-Cliente.exe`:** 🟡 **Recomendada** — Genera `node_id` único persistente (evita colisiones en PCs con mismo hostname) y mantiene compatibilidad con perfiles existentes.
+- **`Configurar-MonitorRTO.bat` (Configurador):** ⚪ **No requiere ejecutar** — Mismos puertos de Firewall (`TCP 7878`, `UDP 7879`, `ICMPv4`) y mismo certificado de firma `SVC APPs` (solo ejecutar si es una PC nueva).
+- **`MonitorRTO-Web`:** ⚪ **No requiere reinstalación en PCs** — Desplegar en Vercel para activar roles (`viewer`/`operator`/`admin`), control remoto, diagrama, auditoría y exportación CSV/PDF.
+
+### Agregado
+- **Borrado sincronizado con tombstones (`deleted_entities`)** entre SQLite local y Turso: eliminar una ubicación, taladro, equipo o cliente en un Monitor (o desde la web) propaga el borrado sin que otros Monitores lo vuelvan a subir.
+- **Clientes conocidos persistidos (`known_clients`)** en el Monitor: muestra clientes **Online** arriba y **Offline · última vez visto** debajo, con botón **Quitar** sincronizado con Turso.
+- **Control remoto bidireccional Web → Monitor (`remote_commands`)** con polling cada 6 segundos en `MonitorRTO.exe`:
+  - `operator` / `admin`: silenciar/activar alarma, modo mantenimiento por equipo, forzar sync, control remoto de widget de clientes (mostrar/ocultar, fijar/desbloquear, perfil) y quitar clientes offline.
+  - `admin`: CRUD completo de ubicaciones, taladros y equipos, además de configuración remota de alertas (Telegram / Resend correo).
+- **Roles ampliados en `MonitorRTO-Web`**: `viewer`, `operator` y `admin`.
+- **Nuevas opciones en `MonitorRTO-Web`**:
+  - Búsqueda, filtros por estado/grupo y alternancia de vista **Tarjetas / Tabla compacta**.
+  - Exportación de reportes **CSV** (equipos y caídas) y **PDF** gerencial.
+  - Pestaña **Diagrama** (solo lectura sincronizada desde `MonitorRTO.exe` con estado de equipos en vivo y zoom).
+  - Pestaña **Auditoría** con historial de comandos remotos y estado Online/Offline del Monitor (`monitor_nodes`).
+  - Alertas opcionales en el navegador (sonido + notificación Web + badge en título de pestaña).
+
+### Corregido
+- **Clientes LAN que salían en la web pero no en el Monitor (#1):** corregida la colisión de `node_id` por hostname repetido, ampliado timeout activo a 35s y persistidos clientes conocidos para distinguir `Online` vs `Offline`.
+- **Ubicaciones/equipos borrados en el Monitor que permanecían en la nube (#4):** agregada reconciliación por `rig_id` y propagación bidireccional de tombstones en Turso.
+
+### Compatibilidad y Notas
+- **¿Requiere correr `Configurar-MonitorRTO.bat`?** No (mismos puertos `TCP 7878` y `UDP 7879`).
+- **¿Compatible con `MonitorRTO` / `MonitorRTO-Cliente` `2.0.0`?** Sí; los clientes `2.0.0` siguen conectándose al Monitor `2.1.0`, aunque conviene actualizarlos para obtener `node_id` único y marca de tiempo ISO.
+
+---
+
 ## [2.0.0] — 2026-12-13 (Línea Base Inicial en Campo)
 
 ### Resumen de reinstalación
 - **`MonitorRTO.exe`:** 🟢 **Base instalada** — No requiere reinstalar si ya tienes esta compilación (`4d65472`).
 - **`MonitorRTO-Cliente.exe`:** 🟢 **Base instalada** — No requiere reinstalar si ya tienes esta compilación (`4d65472`).
+- **`Configurar-MonitorRTO.bat` (Configurador):** 🔴 **Obligatoria (1 vez por PC nueva)** — Abre puertos `TCP 7878`, `UDP 7879`, `ICMPv4` e instala el certificado `SVC APPs`.
 - **`MonitorRTO-Web`:** ⚪ **No requiere reinstalación en PCs** — Se despliega de forma independiente en Vercel (`714da32`).
 
 ### Agregado
@@ -127,6 +162,7 @@ Cada release se publica en el repositorio remoto (`Sysvencol/Sysvencol-RTO`) sig
 ### Resumen de reinstalación
 - **`MonitorRTO.exe`:** 🔴 Obligatoria / 🟡 Recomendada / 🟢 Opcional / ⚪ No requiere — _Motivo breve_
 - **`MonitorRTO-Cliente.exe`:** 🔴 Obligatoria / 🟡 Recomendada / 🟢 Opcional / ⚪ No requiere — _Motivo breve_
+- **`Configurar-MonitorRTO.bat` (Configurador):** 🔴 Sí (ejecutar como Admin) / ⚪ No requiere — _Motivo (puertos/certificado)_
 - **`MonitorRTO-Web`:** ⚪ No requiere reinstalación en PCs — _Si aplica despliegue web_
 
 ### Agregado

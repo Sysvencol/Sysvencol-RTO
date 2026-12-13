@@ -1,6 +1,6 @@
 [package]
 name = "monitor-rto-next"
-version = "2.0.0"
+version = "2.1.0"
 description = "Monitor RTO — SVC APPs desarrollado por Ing. Andres Ortiz"
 authors = ["SVC APPs - Ing. Andres Ortiz"]
 edition = "2021"

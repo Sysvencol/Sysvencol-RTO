@@ -16,7 +16,7 @@ export function UsersModal({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"viewer" | "admin">("viewer");
+  const [role, setRole] = useState<"viewer" | "operator" | "admin">("viewer");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -120,13 +120,15 @@ export function UsersModal({ onClose }: { onClose: () => void }) {
               className="h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold"
             />
             <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setRole((r) => (r === "viewer" ? "admin" : "viewer"))}
+              <select
+                value={role}
+                onChange={(e) => setRole(e.target.value as "viewer" | "operator" | "admin")}
                 className="h-10 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-[11px] font-bold uppercase text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
-                Rol: {role}
-              </button>
+                <option value="viewer">Rol: Viewer (Lectura)</option>
+                <option value="operator">Rol: Operator (Control)</option>
+                <option value="admin">Rol: Admin (Total)</option>
+              </select>
               <button
                 type="submit"
                 disabled={saving}

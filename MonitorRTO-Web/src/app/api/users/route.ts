@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser, hashPassword } from "@/lib/auth";
+import { getCurrentUser, hashPassword, normalizeRole } from "@/lib/auth";
 import { ensureWebSchema, getTursoClient } from "@/lib/turso";
 
 export async function GET() {
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
   const email = String(body.email ?? "").trim().toLowerCase();
   const name = String(body.name ?? "").trim();
   const password = String(body.password ?? "");
-  const role = body.role === "admin" ? "admin" : "viewer";
+  const role = normalizeRole(body.role);
 
   if (!email || !name || password.length < 6) {
     return NextResponse.json(

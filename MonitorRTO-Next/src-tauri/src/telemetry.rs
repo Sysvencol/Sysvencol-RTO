@@ -1,6 +1,6 @@
 use std::net::UdpSocket;
 
-use chrono::Local;
+use chrono::Utc;
 use sysinfo::{Disks, Networks, System};
 
 use crate::models::ClientTelemetry;
@@ -65,11 +65,12 @@ pub fn collect_telemetry(node_id: &str, hostname: &str, is_relay: bool) -> Clien
         is_relay,
         hops: 0,
         route: vec![hostname.to_string()],
-        last_seen_at: Local::now().format("%H:%M:%S").to_string(),
+        last_seen_at: Utc::now().to_rfc3339(),
         widget_open: true,
         widget_locked: false,
         widget_width: 0,
         widget_height: 0,
         local_devices: Vec::new(),
+        is_online: true,
     }
 }

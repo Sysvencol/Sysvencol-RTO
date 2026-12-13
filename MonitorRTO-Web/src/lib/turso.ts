@@ -49,7 +49,12 @@ export async function ensureWebSchema(client: Client): Promise<void> {
       latency_ms REAL,
       uptime_pct REAL NOT NULL,
       confirmed_outage INTEGER NOT NULL,
-      updated_at TEXT NOT NULL
+      updated_at TEXT NOT NULL,
+      maintenance_until TEXT,
+      maintenance_reason TEXT NOT NULL DEFAULT '',
+      extra_hosts TEXT NOT NULL DEFAULT '[]',
+      probe_kind TEXT NOT NULL DEFAULT 'auto',
+      probe_port INTEGER
     )`,
     `CREATE TABLE IF NOT EXISTS client_nodes (
       node_id TEXT PRIMARY KEY,
@@ -61,7 +66,11 @@ export async function ensureWebSchema(client: Client): Promise<void> {
       disk_pct REAL NOT NULL,
       hops INTEGER NOT NULL,
       route TEXT NOT NULL,
-      last_seen_at TEXT NOT NULL
+      last_seen_at TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'online',
+      is_relay INTEGER NOT NULL DEFAULT 0,
+      widget_open INTEGER NOT NULL DEFAULT 1,
+      widget_locked INTEGER NOT NULL DEFAULT 0
     )`,
     `CREATE TABLE IF NOT EXISTS outages (
       id TEXT PRIMARY KEY,
@@ -84,6 +93,59 @@ export async function ensureWebSchema(client: Client): Promise<void> {
       password_hash TEXT NOT NULL,
       created_at TEXT NOT NULL
     )`,
+    `CREATE TABLE IF NOT EXISTS deleted_entities (
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      deleted_at TEXT NOT NULL,
+      PRIMARY KEY (entity_type, entity_id)
+    )`,
+    `CREATE TABLE IF NOT EXISTS monitor_nodes (
+      rig_id TEXT PRIMARY KEY,
+      node_id TEXT NOT NULL,
+      hostname TEXT NOT NULL,
+      app_version TEXT NOT NULL,
+      alarm_muted INTEGER NOT NULL DEFAULT 0,
+      online_count INTEGER NOT NULL DEFAULT 0,
+      offline_count INTEGER NOT NULL DEFAULT 0,
+      last_sync_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS rig_diagrams (
+      rig_id TEXT PRIMARY KEY,
+      diagram_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS remote_commands (
+      id TEXT PRIMARY KEY,
+      rig_id TEXT NOT NULL,
+      action TEXT NOT NULL,
+      payload_json TEXT NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL DEFAULT 'pending',
+      requested_by TEXT NOT NULL,
+      requested_at TEXT NOT NULL,
+      executed_at TEXT,
+      result_msg TEXT
+    )`,
   ]);
+
+  // Safe column migrations for existing Turso databases
+  const alters = [
+    "ALTER TABLE live_devices ADD COLUMN maintenance_until TEXT",
+    "ALTER TABLE live_devices ADD COLUMN maintenance_reason TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE live_devices ADD COLUMN extra_hosts TEXT NOT NULL DEFAULT '[]'",
+    "ALTER TABLE live_devices ADD COLUMN probe_kind TEXT NOT NULL DEFAULT 'auto'",
+    "ALTER TABLE live_devices ADD COLUMN probe_port INTEGER",
+    "ALTER TABLE client_nodes ADD COLUMN status TEXT NOT NULL DEFAULT 'online'",
+    "ALTER TABLE client_nodes ADD COLUMN is_relay INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE client_nodes ADD COLUMN widget_open INTEGER NOT NULL DEFAULT 1",
+    "ALTER TABLE client_nodes ADD COLUMN widget_locked INTEGER NOT NULL DEFAULT 0",
+  ];
+  for (const sql of alters) {
+    try {
+      await client.execute(sql);
+    } catch {
+      // Column already exists
+    }
+  }
+
   schemaInitialized = true;
 }

@@ -6,8 +6,8 @@ use chrono::{DateTime, Local, NaiveDate};
 use rusqlite::{params, Connection};
 
 use crate::models::{
-    AppSettings, ClientProfile, DailySummaryRow, Device, DeviceIcon, LatencySample, Location,
-    OutageRecord, ProbeKind, Rig,
+    AppSettings, ClientProfile, ClientTelemetry, DailySummaryRow, Device, DeviceIcon,
+    LatencySample, Location, OutageRecord, ProbeKind, Rig, TombstoneRecord,
 };
 
 pub struct Database {
@@ -118,6 +118,32 @@ impl Database {
                 ok INTEGER NOT NULL DEFAULT 1
             );
             CREATE INDEX IF NOT EXISTS idx_latency_dev_ts ON latency_samples(device_id, ts DESC);
+
+            CREATE TABLE IF NOT EXISTS deleted_entities (
+                entity_type TEXT NOT NULL,
+                entity_id TEXT NOT NULL,
+                deleted_at TEXT NOT NULL,
+                synced INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (entity_type, entity_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS known_clients (
+                node_id TEXT PRIMARY KEY,
+                hostname TEXT NOT NULL,
+                ips_json TEXT NOT NULL DEFAULT '[]',
+                cpu_pct REAL NOT NULL DEFAULT 0.0,
+                ram_pct REAL NOT NULL DEFAULT 0.0,
+                disk_pct REAL NOT NULL DEFAULT 0.0,
+                uptime_sec INTEGER NOT NULL DEFAULT 0,
+                is_relay INTEGER NOT NULL DEFAULT 0,
+                hops INTEGER NOT NULL DEFAULT 0,
+                route_json TEXT NOT NULL DEFAULT '[]',
+                last_seen_at TEXT NOT NULL,
+                widget_open INTEGER NOT NULL DEFAULT 1,
+                widget_locked INTEGER NOT NULL DEFAULT 0,
+                widget_width INTEGER NOT NULL DEFAULT 0,
+                widget_height INTEGER NOT NULL DEFAULT 0
+            );
             ",
         )
         .map_err(|e| format!("Error inicializando esquema SQLite: {e}"))?;
@@ -254,13 +280,25 @@ impl Database {
             params![loc.id, loc.name, loc.description],
         )
         .map_err(|e| e.to_string())?;
+        let _ = conn.execute(
+            "DELETE FROM deleted_entities WHERE entity_type = 'location' AND entity_id = ?1",
+            params![loc.id],
+        );
         Ok(())
     }
 
     pub fn delete_location(&self, id: &str) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let now = chrono::Utc::now().to_rfc3339();
         conn.execute("DELETE FROM locations WHERE id = ?1", params![id])
             .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT INTO deleted_entities (entity_type, entity_id, deleted_at, synced)
+             VALUES ('location', ?1, ?2, 0)
+             ON CONFLICT(entity_type, entity_id) DO UPDATE SET deleted_at = excluded.deleted_at, synced = 0",
+            params![id, now],
+        )
+        .map_err(|e| e.to_string())?;
         Ok(())
     }
 
@@ -298,13 +336,25 @@ impl Database {
             params![rig.id, rig.location_id, rig.name, rig.rig_type, rig.subnet, rig.lan_token],
         )
         .map_err(|e| e.to_string())?;
+        let _ = conn.execute(
+            "DELETE FROM deleted_entities WHERE entity_type = 'rig' AND entity_id = ?1",
+            params![rig.id],
+        );
         Ok(())
     }
 
     pub fn delete_rig(&self, id: &str) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let now = chrono::Utc::now().to_rfc3339();
         conn.execute("DELETE FROM rigs WHERE id = ?1", params![id])
             .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT INTO deleted_entities (entity_type, entity_id, deleted_at, synced)
+             VALUES ('rig', ?1, ?2, 0)
+             ON CONFLICT(entity_type, entity_id) DO UPDATE SET deleted_at = excluded.deleted_at, synced = 0",
+            params![id, now],
+        )
+        .map_err(|e| e.to_string())?;
         Ok(())
     }
 
@@ -481,6 +531,10 @@ impl Database {
             ],
         )
         .map_err(|e| format!("Error guardando equipo: {e}"))?;
+        let _ = conn.execute(
+            "DELETE FROM deleted_entities WHERE entity_type = 'device' AND entity_id = ?1",
+            params![dev.id],
+        );
         Ok(())
     }
 
@@ -560,9 +614,68 @@ impl Database {
 
     pub fn delete_device(&self, id: &str) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let now = chrono::Utc::now().to_rfc3339();
         conn.execute("DELETE FROM devices WHERE id = ?1", params![id])
             .map_err(|e| format!("Error eliminando equipo: {e}"))?;
+        let _ = conn.execute(
+            "INSERT INTO deleted_entities (entity_type, entity_id, deleted_at, synced)
+             VALUES ('device', ?1, ?2, 0)
+             ON CONFLICT(entity_type, entity_id) DO UPDATE SET deleted_at = excluded.deleted_at, synced = 0",
+            params![id, now],
+        );
         Ok(())
+    }
+
+    pub fn get_device_by_id(&self, id: &str) -> Result<Option<Device>, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, rig_id, name, host, icon, group_name, badge, badge_color, probe_kind, probe_port,
+                        interval_ms, timeout_ms, outage_threshold_sec, latency_warn_ms,
+                        enabled, muted, sort_order, maintenance_until, maintenance_reason,
+                        extra_hosts_json, widget_ip_mode
+                 FROM devices WHERE id = ?1 LIMIT 1",
+            )
+            .map_err(|e| e.to_string())?;
+        let mut rows = stmt
+            .query_map(params![id], |r| {
+                let icon_str: String = r.get(4)?;
+                let kind_str: String = r.get(8)?;
+                let extra_json: String = r.get::<_, Option<String>>(19)?.unwrap_or_else(|| "[]".to_string());
+                let extra_hosts: Vec<String> = serde_json::from_str(&extra_json).unwrap_or_default();
+                let widget_ip_mode: String = r
+                    .get::<_, Option<String>>(20)?
+                    .unwrap_or_else(|| "primary".to_string());
+                Ok(Device {
+                    id: r.get(0)?,
+                    rig_id: r.get(1)?,
+                    name: r.get(2)?,
+                    host: r.get(3)?,
+                    extra_hosts,
+                    widget_ip_mode,
+                    icon: DeviceIcon::from_str(&icon_str),
+                    group_name: r.get(5)?,
+                    badge: r.get(6)?,
+                    badge_color: r.get(7)?,
+                    probe_kind: ProbeKind::from_str(&kind_str),
+                    probe_port: r.get::<_, Option<i64>>(9)?.map(|v| v as u16),
+                    interval_ms: r.get::<_, i64>(10)?.max(500) as u64,
+                    timeout_ms: r.get::<_, i64>(11)?.max(300) as u64,
+                    outage_threshold_sec: r.get::<_, i64>(12)?.max(2) as u64,
+                    latency_warn_ms: r.get::<_, i64>(13)?.max(10) as u64,
+                    enabled: r.get::<_, i64>(14)? != 0,
+                    muted: r.get::<_, i64>(15)? != 0,
+                    sort_order: r.get(16)?,
+                    maintenance_until: r.get(17)?,
+                    maintenance_reason: r.get::<_, Option<String>>(18)?.unwrap_or_default(),
+                })
+            })
+            .map_err(|e| e.to_string())?;
+        if let Some(res) = rows.next() {
+            Ok(Some(res.map_err(|e| e.to_string())?))
+        } else {
+            Ok(None)
+        }
     }
 
     pub fn reorder_devices(&self, ordered_ids: &[String]) -> Result<(), String> {
@@ -671,9 +784,178 @@ impl Database {
 
     pub fn delete_client_profile(&self, node_id: &str) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let now = chrono::Utc::now().to_rfc3339();
         conn.execute("DELETE FROM client_profiles WHERE node_id = ?1", params![node_id])
             .map_err(|e| e.to_string())?;
+        let _ = conn.execute(
+            "INSERT INTO deleted_entities (entity_type, entity_id, deleted_at, synced)
+             VALUES ('client_profile', ?1, ?2, 0)
+             ON CONFLICT(entity_type, entity_id) DO UPDATE SET deleted_at = excluded.deleted_at, synced = 0",
+            params![node_id, now],
+        );
         Ok(())
+    }
+
+    pub fn upsert_known_client(&self, c: &ClientTelemetry) -> Result<(), String> {
+        let ips_json = serde_json::to_string(&c.ips).unwrap_or_else(|_| "[]".to_string());
+        let route_json = serde_json::to_string(&c.route).unwrap_or_else(|_| "[]".to_string());
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT INTO known_clients (
+                node_id, hostname, ips_json, cpu_pct, ram_pct, disk_pct, uptime_sec,
+                is_relay, hops, route_json, last_seen_at, widget_open, widget_locked,
+                widget_width, widget_height
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+             ON CONFLICT(node_id) DO UPDATE SET
+                hostname = excluded.hostname,
+                ips_json = excluded.ips_json,
+                cpu_pct = excluded.cpu_pct,
+                ram_pct = excluded.ram_pct,
+                disk_pct = excluded.disk_pct,
+                uptime_sec = excluded.uptime_sec,
+                is_relay = excluded.is_relay,
+                hops = excluded.hops,
+                route_json = excluded.route_json,
+                last_seen_at = excluded.last_seen_at,
+                widget_open = excluded.widget_open,
+                widget_locked = excluded.widget_locked,
+                widget_width = excluded.widget_width,
+                widget_height = excluded.widget_height",
+            params![
+                c.node_id,
+                c.hostname,
+                ips_json,
+                c.cpu_pct,
+                c.ram_pct,
+                c.disk_pct,
+                c.uptime_sec as i64,
+                if c.is_relay { 1i64 } else { 0i64 },
+                c.hops as i64,
+                route_json,
+                c.last_seen_at,
+                if c.widget_open { 1i64 } else { 0i64 },
+                if c.widget_locked { 1i64 } else { 0i64 },
+                c.widget_width as i64,
+                c.widget_height as i64,
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        let _ = conn.execute(
+            "DELETE FROM deleted_entities WHERE entity_type = 'client_node' AND entity_id = ?1",
+            params![c.node_id],
+        );
+        Ok(())
+    }
+
+    pub fn list_known_clients(&self) -> Result<Vec<ClientTelemetry>, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT node_id, hostname, ips_json, cpu_pct, ram_pct, disk_pct, uptime_sec,
+                        is_relay, hops, route_json, last_seen_at, widget_open, widget_locked,
+                        widget_width, widget_height
+                 FROM known_clients ORDER BY hostname ASC",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| {
+                let ips_json: String = r.get(2)?;
+                let route_json: String = r.get(9)?;
+                Ok(ClientTelemetry {
+                    node_id: r.get(0)?,
+                    hostname: r.get(1)?,
+                    ips: serde_json::from_str(&ips_json).unwrap_or_default(),
+                    cpu_pct: r.get(3)?,
+                    ram_pct: r.get(4)?,
+                    disk_pct: r.get(5)?,
+                    uptime_sec: r.get::<_, i64>(6)?.max(0) as u64,
+                    is_relay: r.get::<_, i64>(7)? != 0,
+                    hops: r.get::<_, i64>(8)?.max(0) as u8,
+                    route: serde_json::from_str(&route_json).unwrap_or_default(),
+                    last_seen_at: r.get(10)?,
+                    widget_open: r.get::<_, i64>(11)? != 0,
+                    widget_locked: r.get::<_, i64>(12)? != 0,
+                    widget_width: r.get::<_, i64>(13)?.max(0) as u32,
+                    widget_height: r.get::<_, i64>(14)?.max(0) as u32,
+                    local_devices: Vec::new(),
+                    is_online: false,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    pub fn delete_known_client(&self, node_id: &str) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let now = chrono::Utc::now().to_rfc3339();
+        conn.execute("DELETE FROM known_clients WHERE node_id = ?1", params![node_id])
+            .map_err(|e| e.to_string())?;
+        let _ = conn.execute(
+            "INSERT INTO deleted_entities (entity_type, entity_id, deleted_at, synced)
+             VALUES ('client_node', ?1, ?2, 0)
+             ON CONFLICT(entity_type, entity_id) DO UPDATE SET deleted_at = excluded.deleted_at, synced = 0",
+            params![node_id, now],
+        );
+        Ok(())
+    }
+
+    pub fn list_pending_tombstones(&self) -> Result<Vec<TombstoneRecord>, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare("SELECT entity_type, entity_id, deleted_at FROM deleted_entities WHERE synced = 0")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(TombstoneRecord {
+                    entity_type: r.get(0)?,
+                    entity_id: r.get(1)?,
+                    deleted_at: r.get(2)?,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    pub fn mark_tombstones_synced(&self, items: &[TombstoneRecord]) -> Result<(), String> {
+        if items.is_empty() {
+            return Ok(());
+        }
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        for item in items {
+            let _ = conn.execute(
+                "UPDATE deleted_entities SET synced = 1 WHERE entity_type = ?1 AND entity_id = ?2",
+                params![item.entity_type, item.entity_id],
+            );
+        }
+        Ok(())
+    }
+
+    pub fn apply_remote_tombstones(&self, items: &[TombstoneRecord]) -> Result<usize, String> {
+        if items.is_empty() {
+            return Ok(0);
+        }
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut applied = 0usize;
+        for item in items {
+            let changed = match item.entity_type.as_str() {
+                "location" => conn.execute("DELETE FROM locations WHERE id = ?1", params![item.entity_id]).unwrap_or(0),
+                "rig" => conn.execute("DELETE FROM rigs WHERE id = ?1", params![item.entity_id]).unwrap_or(0),
+                "device" => conn.execute("DELETE FROM devices WHERE id = ?1", params![item.entity_id]).unwrap_or(0),
+                "client_profile" => conn.execute("DELETE FROM client_profiles WHERE node_id = ?1", params![item.entity_id]).unwrap_or(0),
+                "client_node" => conn.execute("DELETE FROM known_clients WHERE node_id = ?1", params![item.entity_id]).unwrap_or(0),
+                _ => 0,
+            };
+            if changed > 0 {
+                applied += 1;
+            }
+            let _ = conn.execute(
+                "INSERT INTO deleted_entities (entity_type, entity_id, deleted_at, synced)
+                 VALUES (?1, ?2, ?3, 1)
+                 ON CONFLICT(entity_type, entity_id) DO UPDATE SET deleted_at = excluded.deleted_at, synced = 1",
+                params![item.entity_type, item.entity_id, item.deleted_at],
+            );
+        }
+        Ok(applied)
     }
 
     pub fn increment_monitor_starts(&self, station: &str) -> Result<(), String> {

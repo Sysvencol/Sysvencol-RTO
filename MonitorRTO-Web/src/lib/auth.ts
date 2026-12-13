@@ -4,11 +4,24 @@ import { ensureWebSchema, getTursoClient } from "./turso";
 
 export const SESSION_COOKIE = "sysvencol_rto_session";
 
+export type UserRole = "viewer" | "operator" | "admin";
+
 export interface SessionUser {
   id: string;
   email: string;
   name: string;
-  role: "admin" | "viewer";
+  role: UserRole;
+}
+
+export function normalizeRole(raw: unknown): UserRole {
+  if (raw === "admin") return "admin";
+  if (raw === "operator") return "operator";
+  return "viewer";
+}
+
+export function hasRole(user: SessionUser | null, allowed: UserRole[]): boolean {
+  if (!user) return false;
+  return allowed.includes(user.role);
 }
 
 function getSecret(): string {
@@ -60,7 +73,7 @@ export function verifySessionToken(token: string | undefined): SessionUser | nul
       id: parsed.id,
       email: parsed.email,
       name: parsed.name,
-      role: parsed.role === "admin" ? "admin" : "viewer",
+      role: normalizeRole(parsed.role),
     };
   } catch {
     return null;
@@ -129,6 +142,6 @@ export async function authenticateUser(
     id: String(row.id),
     email: String(row.email),
     name: String(row.name),
-    role: String(row.role) === "admin" ? "admin" : "viewer",
+    role: normalizeRole(String(row.role)),
   };
 }

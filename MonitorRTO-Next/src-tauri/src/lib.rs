@@ -374,6 +374,7 @@ pub fn run_with_mode(force_client_mode: bool) {
             commands::get_local_node_id,
             commands::save_client_profile,
             commands::delete_client_profile,
+            commands::forget_known_client,
             commands::sync_turso_now,
             commands::sync_infisical_now,
             commands::reset_operational_data,

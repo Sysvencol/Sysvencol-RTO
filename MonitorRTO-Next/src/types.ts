@@ -137,6 +137,7 @@ export interface ClientTelemetry {
   widgetWidth: number;
   widgetHeight: number;
   localDevices: PeerProbeResult[];
+  isOnline?: boolean;
 }
 
 export interface SavedWidgetPreset {
@@ -348,6 +349,7 @@ export interface MeshStatus {
   localIps: string[];
   connectedUpstream: string | null;
   connectedClients: ClientTelemetry[];
+  knownClients?: ClientTelemetry[];
   relayEnabled: boolean;
 }
 
