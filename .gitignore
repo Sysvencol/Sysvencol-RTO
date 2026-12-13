@@ -1,0 +1,53 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+.vercel/
+MonitorRTO-Next/src-tauri/target/
+MonitorRTO-Next/src-tauri/gen/schemas/
+
+# Compiled release binaries & portable live databases (contain runtime tokens/secrets)
+*.exe
+*.msi
+*.nsis
+*.dll
+*.pdb
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+MonitorRTO-Next/release-exes/datos/
+MonitorRTO-Next/release-exes/datos-cliente/
+
+# Environment variables & secrets
+.env
+.env.local
+.env.*.local
+*.pfx
+*.p12
+*.key
+*.pem
+*.cer
+.infisical.json
+
+# Logs & temporary files
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE / Editors
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
