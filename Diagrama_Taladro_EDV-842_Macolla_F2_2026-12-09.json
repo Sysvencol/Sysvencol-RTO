@@ -1,0 +1,512 @@
+{
+  "version": 1,
+  "rigName": "Taladro EDV-842 · Macolla F2",
+  "exportedAt": "2026-12-09T05:15:57.079Z",
+  "positions": {
+    "dev-firewall-pdvsa": {
+      "x": 300,
+      "y": 360
+    },
+    "dev-geosysven": {
+      "x": 1320,
+      "y": 940
+    },
+    "dev-l-box4": {
+      "x": 790,
+      "y": 100
+    },
+    "dev-l-eperform": {
+      "x": 1150,
+      "y": 100
+    },
+    "dev-l-esteering": {
+      "x": 1330,
+      "y": 100
+    },
+    "dev-mikrotik": {
+      "x": 990,
+      "y": 786
+    },
+    "dev-pc-company": {
+      "x": 90,
+      "y": 360
+    },
+    "dev-pc-sysvencol": {
+      "x": 1000,
+      "y": 940
+    },
+    "dev-rto-sanremo": {
+      "x": 120,
+      "y": 110
+    },
+    "dev-slb": {
+      "x": 970,
+      "y": 100
+    },
+    "node-monitor-root": {
+      "x": 790,
+      "y": 940
+    }
+  },
+  "trailers": [
+    {
+      "color": "#8b5cf6",
+      "height": 170,
+      "id": "tr-sanremo",
+      "name": "SAN REMO — PDVSA PETROPIAR (10.193.9.0/28)",
+      "width": 310,
+      "x": 60,
+      "y": 40
+    },
+    {
+      "color": "#10b981",
+      "height": 330,
+      "id": "tr-direccional",
+      "name": "DIRECCIONAL SLB (SW-1 LOCAL 8P · SW-2 PDVSA 5P)",
+      "width": 760,
+      "x": 760,
+      "y": 40
+    },
+    {
+      "color": "#f59e0b",
+      "height": 270,
+      "id": "tr-command",
+      "name": "COMAND CENTER PIAR (COMPANY MAN + GABINETE FIREWALL)",
+      "width": 620,
+      "x": 60,
+      "y": 290
+    },
+    {
+      "color": "#64748b",
+      "height": 90,
+      "id": "tr-slb-quimicos",
+      "name": "SLB QUÍMICOS (REFERENCIA CAMPAMENTO)",
+      "width": 760,
+      "x": 760,
+      "y": 440
+    },
+    {
+      "color": "#64748b",
+      "height": 80,
+      "id": "tr-dorm-company",
+      "name": "DORM. COMPANY (REFERENCIA)",
+      "width": 620,
+      "x": 60,
+      "y": 630
+    },
+    {
+      "color": "#64748b",
+      "height": 90,
+      "id": "tr-dorm-geologo",
+      "name": "DORM. GEÓLOGO (REFERENCIA)",
+      "width": 760,
+      "x": 760,
+      "y": 580
+    },
+    {
+      "color": "#64748b",
+      "height": 80,
+      "id": "tr-servinsa",
+      "name": "D. COMPANY MAN. / SERVINSA PP (REFERENCIA)",
+      "width": 620,
+      "x": 60,
+      "y": 760
+    },
+    {
+      "color": "#2563eb",
+      "height": 320,
+      "id": "tr-sysvencol",
+      "name": "TRÁILER SYSVENCOL / GEOSYSVEN (SW-3 · MIKROTIK · STARLINK)",
+      "width": 760,
+      "x": 760,
+      "y": 730
+    }
+  ],
+  "infraNodes": [
+    {
+      "id": "infra-sw1-dir",
+      "kind": "switch",
+      "name": "SW-1 Red Local (LS1008G · 8P)",
+      "x": 976,
+      "y": 260
+    },
+    {
+      "id": "infra-sw2-pdvsa",
+      "kind": "switch",
+      "name": "SW-2 Red PDVSA (LS105G · 5P)",
+      "x": 1246,
+      "y": 260
+    },
+    {
+      "id": "infra-sw-pdvsa-cc",
+      "kind": "switch",
+      "name": "Switch Red PDVSA Petropiar",
+      "x": 306,
+      "y": 470
+    },
+    {
+      "id": "infra-starlink",
+      "kind": "antenna",
+      "name": "Starlink Mini Kit (WAN)",
+      "x": 790,
+      "y": 790
+    },
+    {
+      "id": "infra-sw3-svc",
+      "kind": "switch",
+      "name": "SW-3 Sysvencol (LS1008G · 8P)",
+      "x": 1220,
+      "y": 790
+    }
+  ],
+  "edges": [
+    {
+      "bend": "vh",
+      "cable": "fiber",
+      "color": "#eab308",
+      "from": "infra-sw3-svc",
+      "id": "e-ext-amarillo",
+      "label": "AMARILLO · SW-3 P1 → SW-1 P8",
+      "to": "infra-sw1-dir",
+      "waypoints": [
+        {
+          "x": 1290,
+          "y": 710
+        },
+        {
+          "x": 1560,
+          "y": 710
+        },
+        {
+          "x": 1560,
+          "y": 390
+        },
+        {
+          "x": 1046,
+          "y": 390
+        }
+      ]
+    },
+    {
+      "bend": "vh",
+      "cable": "outdoor",
+      "color": "#0284c7",
+      "from": "infra-sw3-svc",
+      "id": "e-ext-celeste",
+      "label": "CELESTE · SW-3 P2 → PC PDVSA",
+      "to": "dev-pc-company",
+      "waypoints": [
+        {
+          "x": 1290,
+          "y": 700
+        },
+        {
+          "x": 710,
+          "y": 700
+        },
+        {
+          "x": 710,
+          "y": 590
+        },
+        {
+          "x": 166,
+          "y": 590
+        }
+      ]
+    },
+    {
+      "bend": "vh",
+      "cable": "outdoor",
+      "color": "#16a34a",
+      "from": "infra-sw2-pdvsa",
+      "id": "e-ext-verde",
+      "label": "VERDE · SW-2 P4 → FW eth2",
+      "to": "dev-firewall-pdvsa",
+      "waypoints": [
+        {
+          "x": 1316,
+          "y": 410
+        },
+        {
+          "x": 730,
+          "y": 410
+        },
+        {
+          "x": 730,
+          "y": 574
+        },
+        {
+          "x": 520,
+          "y": 574
+        },
+        {
+          "x": 520,
+          "y": 390
+        }
+      ]
+    },
+    {
+      "bend": "vh",
+      "cable": "outdoor",
+      "color": "#06b6d4",
+      "from": "infra-sw3-svc",
+      "id": "e-geo-inet",
+      "label": "GEO INET · SW-3 P5 (A/C)",
+      "to": "dev-geosysven",
+      "waypoints": [
+        {
+          "x": 1290,
+          "y": 1075
+        },
+        {
+          "x": 1386,
+          "y": 1075
+        },
+        {
+          "x": 1386,
+          "y": 970
+        }
+      ]
+    },
+    {
+      "bend": "vh",
+      "cable": "outdoor",
+      "color": "#1d4ed8",
+      "from": "infra-sw3-svc",
+      "id": "e-geo-serv",
+      "label": "GEO SERV · SW-3 P3 (A/C)",
+      "to": "dev-geosysven",
+      "waypoints": [
+        {
+          "x": 1290,
+          "y": 1095
+        },
+        {
+          "x": 1406,
+          "y": 1095
+        },
+        {
+          "x": 1406,
+          "y": 970
+        }
+      ]
+    },
+    {
+      "bend": "hv",
+      "cable": "outdoor",
+      "color": "#475569",
+      "from": "infra-starlink",
+      "id": "e-starlink-rtr",
+      "label": "NEGRO · Starlink → Rtr P1",
+      "to": "dev-mikrotik",
+      "waypoints": []
+    },
+    {
+      "bend": "hv",
+      "cable": "internal",
+      "color": "#2563eb",
+      "from": "dev-mikrotik",
+      "id": "e-rtr-sw3",
+      "label": "UTP AZUL · Rtr P2 → SW-3 P6",
+      "to": "infra-sw3-svc",
+      "waypoints": []
+    },
+    {
+      "bend": "vh",
+      "cable": "internal",
+      "color": "#2563eb",
+      "from": "dev-mikrotik",
+      "id": "e-rtr-pc04",
+      "label": "Rtr P3 · PC-04",
+      "to": "dev-pc-sysvencol",
+      "waypoints": [
+        {
+          "x": 1066,
+          "y": 895
+        },
+        {
+          "x": 1076,
+          "y": 895
+        }
+      ]
+    },
+    {
+      "bend": "vh",
+      "cable": "internal",
+      "color": "#38bdf8",
+      "from": "dev-mikrotik",
+      "id": "e-rtr-mon",
+      "label": "Monitor LAN",
+      "to": "node-monitor-root",
+      "waypoints": [
+        {
+          "x": 1066,
+          "y": 895
+        },
+        {
+          "x": 882,
+          "y": 895
+        }
+      ]
+    },
+    {
+      "bend": "vh",
+      "cable": "internal",
+      "color": "#0ea5e9",
+      "from": "infra-sw1-dir",
+      "id": "e-sw1-box4",
+      "label": "SW-1 P5 · BOX UE300",
+      "to": "dev-l-box4",
+      "waypoints": [
+        {
+          "x": 1046,
+          "y": 210
+        },
+        {
+          "x": 866,
+          "y": 210
+        }
+      ]
+    },
+    {
+      "bend": "vh",
+      "cable": "internal",
+      "color": "#0ea5e9",
+      "from": "infra-sw1-dir",
+      "id": "e-sw1-slb",
+      "label": "SW-1 P1/P2 SLB",
+      "to": "dev-slb",
+      "waypoints": []
+    },
+    {
+      "bend": "vh",
+      "cable": "internal",
+      "color": "#0ea5e9",
+      "from": "infra-sw1-dir",
+      "id": "e-sw1-eperf",
+      "label": "SW-1 P6 Local",
+      "to": "dev-l-eperform",
+      "waypoints": [
+        {
+          "x": 1046,
+          "y": 210
+        },
+        {
+          "x": 1216,
+          "y": 210
+        },
+        {
+          "x": 1216,
+          "y": 130
+        }
+      ]
+    },
+    {
+      "bend": "vh",
+      "cable": "internal",
+      "color": "#0ea5e9",
+      "from": "infra-sw1-dir",
+      "id": "e-sw1-esteer",
+      "label": "SW-1 P7 Local",
+      "to": "dev-l-esteering",
+      "waypoints": [
+        {
+          "x": 1046,
+          "y": 225
+        },
+        {
+          "x": 1396,
+          "y": 225
+        },
+        {
+          "x": 1396,
+          "y": 130
+        }
+      ]
+    },
+    {
+      "bend": "vh",
+      "cable": "internal",
+      "color": "#16a34a",
+      "from": "infra-sw2-pdvsa",
+      "id": "e-sw2-eperf",
+      "label": "SW-2 P2 PDVSA",
+      "to": "dev-l-eperform",
+      "waypoints": [
+        {
+          "x": 1316,
+          "y": 195
+        },
+        {
+          "x": 1236,
+          "y": 195
+        },
+        {
+          "x": 1236,
+          "y": 130
+        }
+      ]
+    },
+    {
+      "bend": "vh",
+      "cable": "internal",
+      "color": "#16a34a",
+      "from": "infra-sw2-pdvsa",
+      "id": "e-sw2-esteer",
+      "label": "SW-2 P3 PDVSA",
+      "to": "dev-l-esteering",
+      "waypoints": [
+        {
+          "x": 1316,
+          "y": 195
+        },
+        {
+          "x": 1416,
+          "y": 195
+        },
+        {
+          "x": 1416,
+          "y": 130
+        }
+      ]
+    },
+    {
+      "bend": "vh",
+      "cable": "internal",
+      "color": "#16a34a",
+      "from": "dev-firewall-pdvsa",
+      "id": "e-fw-swpdvsa",
+      "label": "FW eth1 → SW PDVSA",
+      "to": "infra-sw-pdvsa-cc",
+      "waypoints": []
+    },
+    {
+      "bend": "vh",
+      "cable": "wireless",
+      "color": "#8b5cf6",
+      "from": "infra-sw-pdvsa-cc",
+      "id": "e-swpdvsa-rto",
+      "label": "WAN PDVSA · 10.193.9.2",
+      "to": "dev-rto-sanremo",
+      "waypoints": [
+        {
+          "x": 270,
+          "y": 496
+        },
+        {
+          "x": 270,
+          "y": 430
+        },
+        {
+          "x": 270,
+          "y": 245
+        },
+        {
+          "x": 196,
+          "y": 245
+        }
+      ]
+    }
+  ],
+  "theme": "light"
+}
