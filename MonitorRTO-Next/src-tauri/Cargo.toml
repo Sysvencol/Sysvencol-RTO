@@ -1,0 +1,48 @@
+[package]
+name = "monitor-rto-next"
+version = "2.0.0"
+description = "Monitor RTO — SVC APPs desarrollado por Ing. Andres Ortiz"
+authors = ["SVC APPs - Ing. Andres Ortiz"]
+edition = "2021"
+
+[[bin]]
+name = "MonitorRTO"
+path = "src/main.rs"
+
+[[bin]]
+name = "MonitorRTO-Cliente"
+path = "src/bin/monitor-rto-cliente.rs"
+
+[lib]
+name = "monitor_rto_next_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "time", "net", "sync", "macros"] }
+tokio-tungstenite = "0.26"
+futures-util = "0.3"
+sysinfo = "0.33"
+rusqlite = { version = "0.32", features = ["bundled"] }
+chrono = { version = "0.4", features = ["serde"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_Networking_WinSock",
+] }
+
+[profile.release]
+panic = "abort"
+codegen-units = 4
+lto = "thin"
+opt-level = "s"
+strip = true
