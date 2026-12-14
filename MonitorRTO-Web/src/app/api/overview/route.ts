@@ -7,8 +7,18 @@ export const dynamic = "force-dynamic";
 function isTimestampRecent(iso: string, maxAgeMs: number): boolean {
   if (!iso) return false;
   const ts = Date.parse(iso);
-  if (Number.isNaN(ts)) return false;
-  return Date.now() - ts <= maxAgeMs;
+  if (!Number.isNaN(ts)) {
+    return Date.now() - ts <= maxAgeMs;
+  }
+  // Legacy v2.0.0 HH:MM:SS local VET (UTC-4) timestamp check
+  const m = /^(\d{2}):(\d{2}):(\d{2})$/.exec(iso.trim());
+  if (!m) return false;
+  const nowVe = new Date(Date.now() - 4 * 3600_000);
+  const secNow = nowVe.getUTCHours() * 3600 + nowVe.getUTCMinutes() * 60 + nowVe.getUTCSeconds();
+  const secSeen = Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+  let diff = secNow - secSeen;
+  if (diff < -43200) diff += 86400;
+  return diff >= -60 && diff <= maxAgeMs / 1000;
 }
 
 const DEMO_DATA = {
@@ -266,8 +276,7 @@ export async function GET() {
         const lastSeenAt = String(r.last_seen_at ?? "");
         const rawStatus = String(r.status ?? "online");
         const isOnline =
-          rawStatus === "online" &&
-          (isTimestampRecent(lastSeenAt, 90_000) || Number.isNaN(Date.parse(lastSeenAt)));
+          rawStatus === "online" && isTimestampRecent(lastSeenAt, 90_000);
         return {
           nodeId: String(r.node_id),
           rigId: String(r.rig_id),

@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { SESSION_COOKIE, signSession, type SessionUser } from "@/lib/auth";
+import { normalizeRole, SESSION_COOKIE, signSession, type SessionUser, type UserRole } from "@/lib/auth";
 import { ensureWebSchema, getTursoClient } from "@/lib/turso";
 
 export async function GET(req: Request) {
@@ -76,7 +76,7 @@ export async function GET(req: Request) {
       .map((e) => e.trim().toLowerCase())
       .filter(Boolean);
 
-    let role: "admin" | "viewer" = adminEmails.includes(email) ? "admin" : "viewer";
+    let role: UserRole = adminEmails.includes(email) ? "admin" : "viewer";
     let userId = `m365-${String(profile.id || email)}`;
 
     const client = getTursoClient();
@@ -88,7 +88,13 @@ export async function GET(req: Request) {
       });
       if (existing.rows[0]) {
         userId = String(existing.rows[0].id);
-        role = String(existing.rows[0].role) === "admin" ? "admin" : "viewer";
+        role = adminEmails.includes(email) ? "admin" : normalizeRole(String(existing.rows[0].role));
+        if (role === "admin" && String(existing.rows[0].role) !== "admin") {
+          await client.execute({
+            sql: "UPDATE web_users SET role = 'admin' WHERE id = ?1",
+            args: [userId],
+          });
+        }
       } else {
         await client.execute({
           sql: "INSERT INTO web_users (id, email, name, role, password_hash, created_at) VALUES (?1, ?2, ?3, ?4, 'm365-sso', ?5)",

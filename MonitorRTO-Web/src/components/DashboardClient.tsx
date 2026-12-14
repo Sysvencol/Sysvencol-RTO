@@ -1079,6 +1079,17 @@ export function DashboardClient({ user }: { user: SessionUser }) {
                               <Palette className="h-3 w-3" />
                               Perfil
                             </button>
+                            <button
+                              type="button"
+                              title="Eliminar cliente de la nube"
+                              onClick={() => {
+                                if (!window.confirm(`¿Quitar "${c.hostname}" de la lista?`)) return;
+                                void sendCommand(c.rigId, "forget_client", { nodeId: c.nodeId });
+                              }}
+                              className="ml-auto flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-500 hover:bg-rose-50 cursor-pointer"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
                           </>
                         ) : (
                           <button
