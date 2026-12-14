@@ -1,9 +1,23 @@
 @import "tailwindcss";
 
+:root {
+  --rto-canvas: #f8fafc;
+  --rto-surface: #ffffff;
+  --rto-subtle: #f1f5f9;
+  --rto-sidebar: #0b1120;
+  --rto-sidebar-card: #111c33;
+  --rto-border: #e2e8f0;
+  --rto-brand: #2563eb;
+  --rto-online: #10b981;
+  --rto-degraded: #f59e0b;
+  --rto-offline: #e11d48;
+  --rto-purple: #7c3aed;
+}
+
 @layer base {
   body {
     font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
-    background-color: #fcfdfe;
+    background-color: var(--rto-canvas);
     color: #0f172a;
   }
 }

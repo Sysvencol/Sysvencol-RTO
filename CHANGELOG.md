@@ -35,19 +35,24 @@ Cada versión indica el nivel de prioridad de actualización por ejecutable:
 ## [Sin publicar]
 
 ### Impacto previsto para reinstalación
-- **`MonitorRTO.exe`:** _Pendiente_
-- **`MonitorRTO-Cliente.exe`:** _Pendiente_
-- **`Configurar-MonitorRTO.bat` (Configurador):** _No / Sí (motivo)_
-- **`MonitorRTO-Web`:** _Pendiente_
+- **`MonitorRTO.exe`:** ⚪ **No requiere** — Cambios exclusivos del portal web.
+- **`MonitorRTO-Cliente.exe`:** ⚪ **No requiere** — Cambios exclusivos del portal web.
+- **`Configurar-MonitorRTO.bat` (Configurador):** ⚪ **No requiere**.
+- **`MonitorRTO-Web`:** 🟢 **Desplegado automáticamente en Vercel** (`rto.sysvencol.com`).
 
 ### Agregado
-- _Sin cambios aún._
+- **Rediseño Web v3 (NOC Command Center)** basado en el archivo Figma `Sysvencol Monitor RTO — Rediseño Web v3`:
+  - Nueva **Sidebar NOC oscura (`#0B1120`)** responsive (fija en escritorio + drawer móvil) con selector jerárquico de Ubicación/Taladro, navegación con contadores en vivo, estado del Monitor (`Online/Offline`, `Silenciar`, `Sync`) y perfil de usuario.
+  - **KPI Strip** de 4 tarjetas operacionales (Equipos en Línea, Caídas Activas, Latencia Promedio y Clientes LAN Mesh).
+  - Tarjetas de **Clientes LAN** con barras de progreso de `CPU / RAM / Disco` y controles remotos de Widget.
+  - **Modal unificado `ConfirmDeleteModal`** anti-missclick en todas las eliminaciones (Ubicaciones, Taladros, Equipos, Clientes LAN y Usuarios).
+  - **Diagrama de Red en Vivo** alineado visualmente con `MonitorRTO.exe` (nodos `PC MONITOR`, tráilers con alerta `FALLO`, cables ortogonales con etiquetas, modo Claro/Oscuro, auto-encuadre y pantalla completa).
 
 ### Cambiado
 - _Sin cambios aún._
 
 ### Corregido
-- _Sin cambios aún._
+- Detección de estado `Online/Offline` para clientes legacy `v2.0.0` (`HH:MM:SS`) y promoción automática de `ADMIN_EMAIL` en inicio de sesión Microsoft Entra ID.
 
 ---
 
