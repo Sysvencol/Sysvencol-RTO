@@ -40,6 +40,7 @@ import {
 } from "lucide-react";
 import type { SessionUser } from "@/lib/auth";
 import { UsersModal } from "./UsersModal";
+import { ConfirmDeleteModal } from "./ConfirmDeleteModal";
 import { ReportsExport } from "./ReportsExport";
 import { CommandsAuditTab } from "./CommandsAuditTab";
 import { DiagramReadOnlyView } from "./DiagramReadOnlyView";
@@ -143,6 +144,14 @@ export function DashboardClient({ user }: { user: SessionUser }) {
   const [rigModal, setRigModal] = useState<{ open: boolean; initial?: RigRow | null }>({ open: false });
   const [devModal, setDevModal] = useState<{ open: boolean; initial?: DeviceRow | null }>({ open: false });
   const [clientProfileModal, setClientProfileModal] = useState<ClientRow | null>(null);
+  const [deleteDialog, setDeleteDialog] = useState<{
+    title: string;
+    targetName: string;
+    description: string;
+    confirmLabel?: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  const [deletingAction, setDeletingAction] = useState(false);
 
   const showToast = useCallback((text: string, ok = true) => {
     setToast({ ok, text });
@@ -522,12 +531,19 @@ export function DashboardClient({ user }: { user: SessionUser }) {
                   <button
                     type="button"
                     title="Eliminar ubicación en la nube y en los Monitores"
-                    onClick={() => {
-                      if (!window.confirm(`¿Eliminar la ubicación "${loc.name}" y propagar el borrado?`)) return;
-                      void sendCommand("*", "delete_location", { id: loc.id });
-                      setSelectedLoc("ALL");
-                      setSelectedRig("ALL");
-                    }}
+                    onClick={() =>
+                      setDeleteDialog({
+                        title: "Eliminar Ubicación",
+                        targetName: loc.name,
+                        description:
+                          "Esta acción eliminará la ubicación y propagará el borrado en Turso y en todos los Monitores conectados.",
+                        onConfirm: async () => {
+                          await sendCommand("*", "delete_location", { id: loc.id });
+                          setSelectedLoc("ALL");
+                          setSelectedRig("ALL");
+                        },
+                      })
+                    }
                     className="flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 cursor-pointer"
                   >
                     <Trash2 className="h-3 w-3" />
@@ -576,11 +592,18 @@ export function DashboardClient({ user }: { user: SessionUser }) {
                   <button
                     type="button"
                     title="Eliminar taladro"
-                    onClick={() => {
-                      if (!window.confirm(`¿Eliminar "${rig.name}"?`)) return;
-                      void sendCommand("*", "delete_rig", { id: rig.id });
-                      setSelectedRig("ALL");
-                    }}
+                    onClick={() =>
+                      setDeleteDialog({
+                        title: "Eliminar Taladro / Sede",
+                        targetName: rig.name,
+                        description:
+                          "Se eliminará el taladro/sede junto con sus equipos sincronizados en la nube y en los Monitores.",
+                        onConfirm: async () => {
+                          await sendCommand("*", "delete_rig", { id: rig.id });
+                          setSelectedRig("ALL");
+                        },
+                      })
+                    }
                     className="flex h-6 w-6 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 cursor-pointer"
                   >
                     <Trash2 className="h-3 w-3" />
@@ -868,10 +891,17 @@ export function DashboardClient({ user }: { user: SessionUser }) {
                               <button
                                 type="button"
                                 title="Eliminar equipo"
-                                onClick={() => {
-                                  if (!window.confirm(`¿Eliminar ${dev.name}?`)) return;
-                                  void sendCommand(dev.rigId, "delete_device", { id: dev.id });
-                                }}
+                                onClick={() =>
+                                  setDeleteDialog({
+                                    title: "Eliminar Equipo",
+                                    targetName: `${dev.name} (${dev.host})`,
+                                    description:
+                                      "El equipo dejará de monitorearse y se eliminará tanto del portal web como del Monitor en campo.",
+                                    onConfirm: async () => {
+                                      await sendCommand(dev.rigId, "delete_device", { id: dev.id });
+                                    },
+                                  })
+                                }
                                 className="flex h-6 w-6 items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-500 hover:bg-rose-50 cursor-pointer"
                               >
                                 <Trash2 className="h-3 w-3" />
@@ -954,10 +984,17 @@ export function DashboardClient({ user }: { user: SessionUser }) {
                                       </button>
                                       <button
                                         type="button"
-                                        onClick={() => {
-                                          if (!window.confirm(`¿Eliminar ${dev.name}?`)) return;
-                                          void sendCommand(dev.rigId, "delete_device", { id: dev.id });
-                                        }}
+                                        onClick={() =>
+                                          setDeleteDialog({
+                                            title: "Eliminar Equipo",
+                                            targetName: `${dev.name} (${dev.host})`,
+                                            description:
+                                              "El equipo dejará de monitorearse y se eliminará tanto del portal web como del Monitor en campo.",
+                                            onConfirm: async () => {
+                                              await sendCommand(dev.rigId, "delete_device", { id: dev.id });
+                                            },
+                                          })
+                                        }
                                         className="rounded-lg border border-rose-200 bg-white p-1 text-rose-600 hover:bg-rose-50 cursor-pointer"
                                       >
                                         <Trash2 className="h-3.5 w-3.5" />
@@ -1082,10 +1119,18 @@ export function DashboardClient({ user }: { user: SessionUser }) {
                             <button
                               type="button"
                               title="Eliminar cliente de la nube"
-                              onClick={() => {
-                                if (!window.confirm(`¿Quitar "${c.hostname}" de la lista?`)) return;
-                                void sendCommand(c.rigId, "forget_client", { nodeId: c.nodeId });
-                              }}
+                              onClick={() =>
+                                setDeleteDialog({
+                                  title: "Quitar Cliente LAN",
+                                  targetName: `${c.hostname} (${c.nodeId})`,
+                                  description:
+                                    "Se eliminará este cliente de la lista en la nube y del historial local del Monitor.",
+                                  confirmLabel: "Sí, quitar",
+                                  onConfirm: async () => {
+                                    await sendCommand(c.rigId, "forget_client", { nodeId: c.nodeId });
+                                  },
+                                })
+                              }
                               className="ml-auto flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-500 hover:bg-rose-50 cursor-pointer"
                             >
                               <Trash2 className="h-3 w-3" />
@@ -1094,10 +1139,18 @@ export function DashboardClient({ user }: { user: SessionUser }) {
                         ) : (
                           <button
                             type="button"
-                            onClick={() => {
-                              if (!window.confirm(`¿Quitar cliente desconectado "${c.hostname}"?`)) return;
-                              void sendCommand(c.rigId, "forget_client", { nodeId: c.nodeId });
-                            }}
+                            onClick={() =>
+                              setDeleteDialog({
+                                title: "Quitar Cliente Desconectado",
+                                targetName: `${c.hostname} (${c.nodeId})`,
+                                description:
+                                  "Se eliminará este registro desconectado de la nube y del Monitor.",
+                                confirmLabel: "Sí, quitar",
+                                onConfirm: async () => {
+                                  await sendCommand(c.rigId, "forget_client", { nodeId: c.nodeId });
+                                },
+                              })
+                            }
                             className="inline-flex h-7 items-center gap-1 rounded-lg border border-rose-200 bg-white px-2 text-[10px] font-bold text-rose-600 hover:bg-rose-50 cursor-pointer"
                           >
                             <Trash2 className="h-3 w-3" />
@@ -1220,6 +1273,25 @@ export function DashboardClient({ user }: { user: SessionUser }) {
           devices={data?.devices ?? []}
           onSend={sendCommand}
           onClose={() => setClientProfileModal(null)}
+        />
+      )}
+      {deleteDialog && (
+        <ConfirmDeleteModal
+          title={deleteDialog.title}
+          targetName={deleteDialog.targetName}
+          description={deleteDialog.description}
+          confirmLabel={deleteDialog.confirmLabel}
+          loading={deletingAction}
+          onCancel={() => setDeleteDialog(null)}
+          onConfirm={async () => {
+            setDeletingAction(true);
+            try {
+              await deleteDialog.onConfirm();
+              setDeleteDialog(null);
+            } finally {
+              setDeletingAction(false);
+            }
+          }}
         />
       )}
     </div>

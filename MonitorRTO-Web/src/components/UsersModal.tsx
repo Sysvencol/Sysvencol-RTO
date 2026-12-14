@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Plus, Trash2, Users, X } from "lucide-react";
+import { ConfirmDeleteModal } from "./ConfirmDeleteModal";
 
 interface WebUser {
   id: string;
@@ -19,6 +20,8 @@ export function UsersModal({ onClose }: { onClose: () => void }) {
   const [role, setRole] = useState<"viewer" | "operator" | "admin">("viewer");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [confirmUser, setConfirmUser] = useState<WebUser | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   async function loadUsers() {
     const res = await fetch("/api/users");
@@ -56,17 +59,23 @@ export function UsersModal({ onClose }: { onClose: () => void }) {
     }
   }
 
-  async function handleDelete(id: string) {
-    if (!window.confirm("¿Eliminar este usuario?")) return;
-    const res = await fetch(`/api/users?id=${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
-    if (!res.ok) {
-      const d = await res.json();
-      setError(d.error || "Error eliminando usuario");
-      return;
+  async function handleConfirmDelete() {
+    if (!confirmUser) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/users?id=${encodeURIComponent(confirmUser.id)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const d = await res.json();
+        setError(d.error || "Error eliminando usuario");
+        return;
+      }
+      setConfirmUser(null);
+      await loadUsers();
+    } finally {
+      setDeleting(false);
     }
-    await loadUsers();
   }
 
   return (
@@ -157,7 +166,7 @@ export function UsersModal({ onClose }: { onClose: () => void }) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => void handleDelete(u.id)}
+                  onClick={() => setConfirmUser(u)}
                   className="flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 cursor-pointer"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -167,6 +176,16 @@ export function UsersModal({ onClose }: { onClose: () => void }) {
           </div>
         </div>
       </div>
+      {confirmUser && (
+        <ConfirmDeleteModal
+          title="Eliminar Usuario Web"
+          targetName={`${confirmUser.name} (${confirmUser.email})`}
+          description="El usuario perderá acceso inmediato al portal Monitor RTO Web."
+          loading={deleting}
+          onCancel={() => setConfirmUser(null)}
+          onConfirm={handleConfirmDelete}
+        />
+      )}
     </div>
   );
 }
